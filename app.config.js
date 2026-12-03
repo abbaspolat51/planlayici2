@@ -11,7 +11,7 @@ module.exports = {
     name: 'Planlayıcı',
     slug: 'planlayici',
     ...(push.owner ? { owner: push.owner } : {}),
-    version: '2.6.0',
+    version: '2.9.0',
     orientation: 'default',
     icon: './assets/icon.png',
     userInterfaceStyle: 'automatic',
@@ -29,6 +29,7 @@ module.exports = {
         'android.permission.VIBRATE',
         'android.permission.READ_CALENDAR',
         'android.permission.WRITE_CALENDAR',
+        'android.permission.RECORD_AUDIO',
       ],
       softwareKeyboardLayoutMode: 'resize',
     },
@@ -37,8 +38,8 @@ module.exports = {
     extra: push.projectId ? { eas: { projectId: push.projectId } } : {},
     plugins: [
       ['expo-notifications', { color: '#9B1B16', sounds: ['./assets/zil.wav'] }],
-      // Pomodoro zili için; mikrofon izni istemez
-      ['expo-audio', { microphonePermission: false, recordAudioAndroid: false }],
+      // Pomodoro zili ve dil bölümündeki konuşma kayıtları için
+      ['expo-audio', { microphonePermission: 'Planlayıcı, dil bölümündeki konuşma görevlerini kaydetmek için mikrofonuna erişir.', recordAudioAndroid: true }],
       ['expo-calendar', { calendarPermission: 'Planlayıcı, görevlerini ve takvim etkinliklerini eşitlemek için takvimine erişir.' }],
     ],
   },

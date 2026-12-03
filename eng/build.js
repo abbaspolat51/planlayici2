@@ -43,8 +43,9 @@ function readText(lv) {
   const out = [];
   let cur = null;
   for (const line of raw.split('\n')) {
-    const m = line.match(/^#\s*(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$/);
-    if (m) { cur = { lv, n: +m[1], tr: m[2], title: m[3], body: [] }; out.push(cur); continue; }
+    // "# 12 | Türkçe | English" ders · "# T10 | Türkçe | English" 10. dersten sonra açılan tekrar metni
+    const m = line.match(/^#\s*(T?)(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$/);
+    if (m) { cur = { lv, n: +m[2], rev: !!m[1], tr: m[3], title: m[4], body: [] }; out.push(cur); continue; }
     if (cur && line.trim()) cur.body.push(line.trim());
   }
   out.forEach((x) => { x.text = x.body.join('\n'); delete x.body; });
@@ -112,8 +113,8 @@ function sentences(text) {
 
 function build(report) {
   const dict = readDict();
-  const lessons = [];
-  for (const lv of LEVELS) lessons.push(...readText(lv));
+  const lessons = [], revs = [];
+  for (const lv of LEVELS) for (const x of readText(lv)) (x.rev ? revs : lessons).push(x);
   const seen = new Set();
   const forms = {};
   const missing = new Map();
@@ -143,7 +144,31 @@ function build(report) {
     }
     out.push({ id: i, lv: L.lv, n: L.n, title: L.title, tr: L.tr, text: L.text, words: nw, ex, fm });
   });
+  // Tekrar metinleri: yalnızca o ana kadar öğrenilmiş kelimeleri kullanabilir
+  const firstAt = {};
+  out.forEach((L, i) => L.words.forEach((w) => { firstAt[w] = i; }));
+  const reviews = [], bad = [];
+  revs.forEach((R) => {
+    const after = out.findIndex((L) => L.lv === R.lv && L.n === R.n);
+    if (after < 0) { bad.push(R.lv + '-T' + R.n + ': böyle bir ders yok'); return; }
+    const ws = [];
+    for (const raw of R.text.match(WORD) || []) {
+      if (isName(raw)) continue;
+      const w = clean(raw);
+      const parts = !w.includes('-') || lemmaOf(w, dict) ? [w] : w.split('-').filter(Boolean);
+      for (const p of parts) {
+        const lm = lemmaOf(p, dict);
+        if (!lm) { const g = guess(p); if (!missing.has(g)) missing.set(g, { forms: new Set(), at: R.lv + '-T' + R.n }); missing.get(g).forms.add(p); continue; }
+        if (p !== lm) forms[p] = lm;
+        if (firstAt[lm] === undefined || firstAt[lm] > after) bad.push(R.lv + '-T' + R.n + ': "' + raw + '" (' + lm + ') henüz öğrenilmedi' + (firstAt[lm] !== undefined ? ' — ' + out[firstAt[lm]].lv + '-' + out[firstAt[lm]].n + '. derste geliyor' : ''));
+        if (!ws.includes(lm)) ws.push(lm);
+      }
+    }
+    reviews.push({ id: 'r' + reviews.length, lv: R.lv, n: R.n, after, title: R.title, tr: R.tr, text: R.text, words: ws });
+  });
   if (report) {
+    repetitionReport(out, reviews, (s) => (s.match(WORD) || []).filter((r) => !isName(r)).flatMap((r) => { const w = clean(r); const lm = lemmaOf(w, dict); return lm ? [lm] : (w.includes('-') ? w.split('-').map((p) => lemmaOf(p, dict)).filter(Boolean) : []); }));
+    if (bad.length) console.log('TEKRAR METNİ HATALARI:\n  ' + bad.join('\n  '));
     for (const lv of LEVELS) {
       const ls = out.filter((x) => x.lv === lv);
       if (!ls.length) continue;
@@ -157,11 +182,39 @@ function build(report) {
     const unused = Object.keys(dict).filter((k) => !used.has(k));
     if (unused.length) console.log('Kullanılmayan sözlük girişi:', unused.length, unused.slice(0, 30).join(' '));
   }
-  return { out, dict, forms, missing, seen };
+  return { out, dict, forms, missing, seen, reviews, bad };
+}
+
+// Her hedef kelime kaç farklı metinde geçiyor? (Nation: okurken öğrenmeyi en çok tekrar sayısı etkiler)
+// --once A1 : o seviyede tek metinde kalan kelimeleri 10'arlık ders bloklarına göre listeler
+function repetitionReport(out, reviews, lemmas) {
+  const occ = {};
+  const note = (lm, k) => (occ[lm] = occ[lm] || new Set()).add(k);
+  out.forEach((L, i) => lemmas(L.text).forEach((lm) => note(lm, i)));
+  reviews.forEach((R) => lemmas(R.text).forEach((lm) => note(lm, R.id)));
+  const rows = [];
+  for (const lv of LEVELS) {
+    const ws = out.filter((x) => x.lv === lv).flatMap((x) => x.words);
+    if (!ws.length) continue;
+    const one = ws.filter((w) => (occ[w] || new Set()).size <= 1).length;
+    rows.push(lv + ': ' + ws.length + ' kelime · tek metinde kalan ' + one + ' (%' + Math.round((one / ws.length) * 100) + ') · tekrar metni ' + reviews.filter((r) => r.lv === lv).length);
+  }
+  console.log('Kelime tekrarı:\n  ' + rows.join('\n  '));
+  const i = process.argv.indexOf('--once');
+  if (i > 0) {
+    const lv = process.argv[i + 1];
+    const ls = out.map((L, k) => [L, k]).filter(([L]) => L.lv === lv);
+    for (let b = 0; b < ls.length; b += 10) {
+      const blk = ls.slice(b, b + 10);
+      const ws = blk.flatMap(([L]) => L.words).filter((w) => (occ[w] || new Set()).size <= 1);
+      console.log(lv + ' ders ' + blk[0][0].n + '–' + blk[blk.length - 1][0].n + ' (' + ws.length + '): ' + ws.join(', '));
+    }
+  }
 }
 
 if (require.main === module) {
   const r = build(true);
+  if (process.argv.includes('--write') && r.bad.length) { console.log('Tekrar metinlerinde hata var, yazılmadı.'); process.exit(1); }
   if (!r.missing.size && process.argv.includes('--write')) {
     const DICT = {};
     for (const k of r.seen) DICT[k] = r.dict[k];
@@ -169,7 +222,8 @@ if (require.main === module) {
       'export const LESSONS = ' + JSON.stringify(r.out) + ';\n' +
       'export const DICT = ' + JSON.stringify(DICT) + ';\n' +
       'export const FORMS = ' + JSON.stringify(r.forms) + ';\n' +
-      'export const NAMES = ' + JSON.stringify([...NAMES]) + ';\n';
+      'export const NAMES = ' + JSON.stringify([...NAMES]) + ';\n' +
+      'export const REVIEWS = ' + JSON.stringify(r.reviews) + ';\n';
     const dest = process.argv[process.argv.indexOf('--write') + 1];
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, js);

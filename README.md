@@ -76,6 +76,81 @@ sayfasına `Planlayici-Kurulum.exe` olarak koyar. Bir kez kurman yeter: içerik 
 GitHub'a yüklediğin her güncelleme masaüstü uygulamasına da kendiliğinden yansır.
 Kısayollar: F5 yenile, F11 tam ekran, Ctrl + / Ctrl - yakınlaştır.
 
+## Sürüm 2.9: 6 aylık dil programı
+
+Dil bölümü (İngilizce ve Almanca) 6 aylık bireysel bir programa göre düzenlendi. Her ay bir beceri eklenir, önceki beceriler devam eder:
+
+| Ay | Aşama | Her gün / her hafta |
+|---|---|---|
+| 1 | Altyapı (gramer) | Günde bir gramer konusu (30 konu), kelime ezberi |
+| 2 | Okuma | Günde 1 saat okuma, okuma defteri (kelime + geçtiği cümle) |
+| 3 | Okuma ve yazma | + haftada bir yazı (%100 doğru olması gerekmez) |
+| 4 | + dinleme | + günde 1 saat dinleme (BBC, CNN, Netflix, YouTube…) |
+| 5 | Dört beceri | + her gün ya da iki günde bir, ana dili bu dil olan biriyle konuşma |
+| 6 | Dört beceri · son ay | 5. ay aynen; hedef en az 3000 kelime ve kalıp |
+| 7+ | Hayatının parçası | Dört beceriyi bırakma: akademik çalışma, yabancılarla iletişim, film ve belgesel |
+
+- **Programı başlat:** Dil ekranındaki **6 aylık program** kartından. Grameri biliyorsan "2. aydan başla" seçeneği var. Program sayfasından bir aşamayı ileri ya da geri kaydırabilir, programı kapatabilirsin; kayıtlar silinmez.
+- **Bugünkü planın:** Program açıkken dil ekranındaki, Bugün ekranındaki ve rutindeki plan o ayın becerilerinden oluşur. Hepsi bitince rutin zinciri işaretlenir. Program kapalıyken eski 3 adımlı plan (tekrar, ders, konuşma) aynen çalışır.
+- **Gramer (1. ay):** Her dilde 30 konu; Türkçe açıklama ve dinlenebilir örnek cümleler.
+- **Okuma ve dinleme:** Sayaç uygulama kapansa da sürer, "Bitir" deyince süre yazılır. Sayacı unutursan süreyi elle eklersin (+10, +15, +30, +60 dk); tek oturumda en fazla 3 saat yazılır. Süre "İngilizce" / "Almanca" çalışması olarak hedef pilini doldurur (pomodoro çalışıyorsa iki kez yazılmaz). Son 7 gün grafikle görünür.
+- **Okuma defteri:** Okuduğun metindeki kelimeyi geçtiği cümle ve anlamıyla yazarsın; kelime karta dönüşür ve her gün ezber tekrarına girer.
+- **Haftalık yazı:** Her hafta bir konu önerilir (kendi konunu da yazabilirsin). Kelime sayacı var; yazılar saklanır.
+- **Konuşma saati:** Cambly / italki bağlantıları; kimle ve kaç dakika konuştuğunu kaydedersin. Dün ya da bugün konuştuysan adım tamam sayılır.
+- **6. ay hedefi:** Destedeki kelime ve kalıp sayısı 3000 hedefiyle birlikte gösterilir.
+- **Aylık değerlendirme** okuma, dinleme, konuşma süresini ve yazı sayısını da gösterir. **Gruplardaki dil serisi** okuma, dinleme, yazı ve gramer çalışmasını da sayar.
+
+Yeni izin ya da paket yok: web ve bilgisayar sürümüne kendiliğinden gelir, telefonda yeni APK gerekir.
+
+## Sürüm 2.8: Tekrar metinleri, resmî kelime listeleri, grupta konuşma
+
+2.7'de eksik kalan maddeler:
+
+- **Tekrar metinleri:** A1 ve A2'de, İngilizce ve Almanca, her 10 dersten sonra bir tekrar metni açılır (her dilde 8 metin). Bu metinlerde yeni kelime yok. Önceki derslerde yalnızca bir kez geçen kelimeler yeni bir hikâyede tekrar geçer. Sonuç: A1–A2'de "tek metinde kalan" kelime sayısı İngilizcede 186'dan 2'ye, Almancada 269'dan 0'a indi. Tekrar metinleri Dersler listesinde bağlı oldukları dersin hemen altında görünür ve okunmadıysa ana ekranda **Okuma önerisi** olarak çıkar. Mevcut ders sırası değişmedi; ilerleme korunur.
+- **İçerik denetimi:** `node eng/build.js` (ya da `de/build.js`) her seviye için tek metinde kalan kelime sayısını yazar. Tekrar metninde henüz öğrenilmemiş ya da sözlükte olmayan bir kelime varsa hata verir. `--once B1` o seviyede tek metinde kalan kelimeleri 10'ar derslik gruplar hâlinde listeler. Tekrar metni eklemek için seviye dosyasının sonuna `# T10 | Türkçe başlık | Başlık` biçiminde bir blok yazılır; `T10`, 10. dersten sonra açılacağı anlamına gelir.
+- **Oxford / Goethe listeleri:** Dil ekranı → Araçlar → **Oxford listeleri** (Almancada **Goethe listeleri**). Listeler telifli olduğu için uygulamaya gömülmedi. Resmî sayfanın bağlantısı orada; listeyi kopyalayıp yapıştırırsın, liste yalnızca senin hesabında saklanır.
+  - "abandon v. B2" gibi Oxford satırlarından kelime ve seviye otomatik okunur. Goethe'de "der Abend, -e" gibi satırlar okunur; seviyeyi sen seçersin.
+  - "kelime = anlam" biçimi de çalışır.
+  - Liste yüklenince metinlerdeki seviye renkleri ve kelime defterindeki seviyeler bu listeye göre gösterilir.
+  - Her seviyede "kaç kelimesi destende" görünür; **10 ekle** ile sıradaki kelimeler desteye eklenir.
+  - Oxford Phrase List gibi kalıp listelerinde Türkçe anlamı yazıp kalıbı kart yaparsın.
+- **Grupta haftalık konuşma oturumu:** Grup sayfasında **Haftalık konuşma oturumu**: gün, saat, dil (İngilizce / Almanca), konu, görüşme bağlantısı (Meet / Zoom) ve kişi başı süre (1–5 dk, varsayılan 2) seçilir.
+  - Oturumdan 10 dakika önce bildirim gelir.
+  - "Oturumu başlat" deyince sıra karışık belirlenir ve günün sorusu herkesin ekranında görünür.
+  - Sıra kendisine gelenin telefonu çalar; süre dolunca sıradakine geçilir.
+  - Oturum bitince konuşanların dil serisine o gün sayılır.
+- **Dil serisi yarışı:** Gruplarda yeni yarış bölümü **Dil (kelime serisi)**. Bugün görünümünde o gün tekrar edilen kart sayısı, haftalık görünümde art arda dil çalışılan gün sayısı (İngilizce + Almanca) yarışır. Grubu kuran kişi yarışılan bölümleri artık sonradan da değiştirebilir.
+
+**Henüz yapılmayanlar:** B1–C2 için tekrar metni yazılmadı (yazmak için altyapı hazır). Bu seviyelerde tek metinde kalan kelime oranı İngilizcede %31–90, Almancada %48–91. `--once` raporu hangi kelimelerin tekrar metnine girmesi gerektiğini listeler.
+
+Bu sürümde yeni izin yok; web ve bilgisayar sürümüne kendiliğinden gelir. Telefonda yeni APK gerekir.
+
+## Sürüm 2.7: Dil bölümü — akıllı tekrar, okuma, konuşma
+
+"Planlayıcı Dil Bölümü – Yapılacaklar Listesi" belgesindeki maddeler faz sırasıyla eklendi (İngilizce ve Almanca ortak).
+
+**Faz 1**
+- **FSRS tekrar takvimi:** Kart önce yalnızca soruyu gösterir; "Cevabı göster"e basınca açılır. Altında **Bilemedim / Zor / İyi / Kolay** düğmeleri ve her birinin bir sonraki tekrar günü yazar. Sonraki gün FSRS-5 algoritmasıyla (hedef %90 hatırlama) hesaplanır. Eski kutu sistemindeki kartlar kendiliğinden taşınır, ilerleme kaybolmaz. Bilgisayarda klavye: Boşluk = göster, 1–4 = not.
+- **İki yönlü kartlar:** Bir kelimeyi ilk kez bildikten sonra ters kartı da açılır ("elma → ?"). Ters kartta örnek cümledeki kelime boşlukla gizlenir. Ayarlar'dan kapatılabilir.
+- **Metinden "Desteye ekle":** Metinde kelimeye dokununca açılan kutuda **Dinle** ve **Desteye ekle** düğmeleri var. Kelime, geçtiği cümleyle kart olur. Almanca kalıp notları (+) ile kalıp kartı yapılabilir.
+- **Öğrenme planı:** Dil bölümünde geçirdiğin süre (ekrana dokunduğun sürece, dakika dakika) "İngilizce" / "Almanca" çalışması olarak yazılır ve hedef pilini doldurur. Dil ekranındaki **Kişisel öğrenme planım** kartından tek dokunuşla "C1 İngilizce, yılda 800 saat" gibi bir hedef kurulur. Pomodoro çalışırken bu süre sayılmaz, böylece aynı süre iki kez yazılmaz.
+
+**Faz 2**
+- **Seviye testi (~10 dk):** Kelime ve okuma (boşluk doldurma) soruları A1'den başlayıp zorlaşır. Seviyeyi test önerir, tek dokunuşla oradan başlanır.
+- **"%X'ini biliyorsun":** Dersler listesinde ve ders başlığında, metindeki kelimelerin yüzde kaçının destende olduğu yazar. %95–98 yeşil gösterilir (okumak için ideal). Ana ekranda bu aralığa en yakın metin **Okuma önerisi** olarak çıkar.
+- **Seviye renkleri:** Okurken "Seviye renkleri" açılınca kelimeler CEFR seviyesine göre renklenir (A1 yeşil → C2 pembe).
+- **Dinle (karaoke):** Metin cümle cümle sesli okunur, okunan cümle sarıyla vurgulanır. Bilgisayarda ve iPhone'da okunan kelime de vurgulanır.
+
+**Faz 3**
+- **Günlük konuşma görevi:** Her gün seviyene uygun bir soru gelir. Mikrofonla 1 dakika kaydedersin, dinlersin, sonra öz-değerlendirme listesini işaretlersin ("Geçmiş zamanı doğru kullandım" vb.). Kayıtlar tarihe göre saklanır. 3 ay önceki kayıtla yan yana dinleme seçeneği var. (Ses dosyaları telefonda kalır; bilgisayarda sayfa kapanınca dinlenemez.)
+- **Seviye sonu görevi:** Bir seviyenin 40 dersi bitince 150 kelimelik e-posta (kelime sayacıyla) ve 2 dakikalık konuşma yapılır.
+- **Aylık değerlendirme:** Ayın özeti (süre, ders, tekrar, hatırlama oranı, konuşma) ve "Ne işe yaradı / ne yaramadı / neyi değiştireceğim" alanları var. Ay sonunda ana ekranda hatırlatılır.
+- **Cambly kelimeleri:** Ders notlarını yapıştır ("kelime = anlam" ya da yalnızca kelime), hepsi tek dokunuşla desteye eklenir.
+
+**Yeni dil ana ekranı:** En üstte **Bugünkü planın** var: 1) Kelime tekrarı, 2) Günün dersi, 3) Konuşma. Sıradaki adım beyaz görünür. Altında kelime istatistikleri (destede, yerleşen, bugün, 30 günlük hatırlama oranı), öğrenme planı, **Araçlar** ızgarası, seviyeler (çıkış görevleriyle) ve ayarlar yer alır. Bugün ekranındaki kart da bu 3 adımın ilerlemesini gösterir.
+
+Bu sürümde **yeni APK'yı bir kez kurman gerekir** (mikrofon izni). İlk kayıtta mikrofon iznine "İzin ver" de.
+
 ## Sürüm 2.6: Daha kullanışlı arayüz ve pomodoro süresi
 
 - **Pomodoro süresi simgenin altında:** Sayaç çalışırken alt çubuktaki **Çalışma** simgesinin altında kalan süre (ör. `24:13`) ve ince bir ilerleme çizgisi görünür. Molada yeşile döner, duraklatınca ‖ simgesi çıkar. Çalışma alt çubukta yoksa sayaç çalıştığı sürece oraya kendiliğinden gelir. Bilgisayarda sol menüdeki Çalışma satırında, menü ızgarasında ve tarayıcı sekmesinin / pencerenin başlığında da süre yazar.

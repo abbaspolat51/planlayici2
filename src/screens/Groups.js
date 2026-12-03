@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, Share } from 'react-native';
+import { View, Text, Pressable, Share, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store';
 import { useTheme, alpha, shadow } from '../theme';
@@ -7,8 +7,9 @@ import {
   T, Mute, H2, H3, Card, Btn, Chip, Row, Grid, Empty, IconBtn, Field, DateField, TimeField, Seg, Check, Sheet, FormFooter, ListRow, Bar, Switch, SectionHead, useUI,
 } from '../ui';
 import { useNow, useGo } from '../components';
-import { useGroups, GROUP_TYPES, ASSIGN_TYPES, ROLE_NAMES, groupIntent, canAssign } from '../groups';
-import { MODULES, PRE, PRI, DN, freshStats, mmss, fmtD, hm, isTime, today, addDays, num, leftInfo } from '../logic';
+import { useGroups, GROUP_TYPES, ASSIGN_TYPES, ROLE_NAMES, groupIntent, canAssign, nextTalkAt, TALK_WINDOW } from '../groups';
+import { TALK_QS } from '../lang/talk';
+import { MODULES, PRE, PRI, DN, GUN, freshStats, mmss, fmtD, hm, isTime, today, addDays, num, leftInfo } from '../logic';
 import { priColor, priText, modColor } from '../theme';
 
 const TYPE_ICON = { yaris: 'timer-outline', ogretmen: 'school-outline', ekip: 'people-outline' };
@@ -117,7 +118,7 @@ function StudyBoard({ g, members, uid }) {
   );
 }
 
-const unitVal = (m, period, v) => (m[0] === 'ders' ? hm(v || 0) : m[0] === 'rutin' && period === 'week' ? (v || 0) + ' gün seri' : num(v || 0) + ' ' + m[4]);
+const unitVal = (m, period, v) => (m[0] === 'ders' ? hm(v || 0) : (m[0] === 'rutin' || m[0] === 'dil') && period === 'week' ? (v || 0) + ' gün seri' : num(v || 0) + ' ' + m[4]);
 
 function CreateSheet({ onClose, type0 }) {
   const t = useTheme();
@@ -386,6 +387,118 @@ function Ranking({ g, members, uid, period }) {
   );
 }
 
+// ---- haftalık konuşma oturumu: belirli gün ve saatte, sırayla herkes 2 dakika konuşur ----
+const LANG_NAME = { eng: 'İngilizce', deu: 'Almanca' };
+function GroupTalk({ code, g }) {
+  const t = useTheme();
+  const G = useGroups();
+  const { toast, confirm } = useUI();
+  const now = useNow(1000);
+  const P = g.talk, T = g.tturn;
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(null);
+  const names = g.names || {};
+  const startEdit = () => { setV({ day: 0, time: '20:00', lang: 'eng', topic: '', link: '', turn: 2, ...(P || {}) }); setEdit(true); };
+  const save = () => {
+    if (!isTime(v.time)) return toast('Saati SS:DD olarak yaz (ör. 20:30)');
+    const link = v.link.trim();
+    if (link && !/^https?:\/\//i.test(link)) return toast('Bağlantı https:// ile başlamalı');
+    G.talk.setPlan(code, { day: v.day, time: v.time, lang: v.lang, topic: v.topic.trim().slice(0, 80), link: link.slice(0, 300), turn: v.turn });
+    setEdit(false);
+    toast('Haftalık oturum kaydedildi · 10 dakika önce hatırlatılır');
+  };
+
+  if (edit && v) {
+    return (
+      <Card>
+        <SectionHead icon="mic-outline" title="Haftalık konuşma oturumu" sub="Her hafta aynı gün ve saatte toplanın; sırayla herkes günün sorusunu cevaplasın." />
+        <Mute s={13}>Gün</Mute>
+        <Row>{DN.map((d, i) => <Chip key={d} label={d} on={v.day === i} onPress={() => setV({ ...v, day: i })} />)}</Row>
+        <Row style={{ alignItems: 'flex-end' }}>
+          <TimeField label="Saat" value={v.time} onChange={(x) => setV({ ...v, time: x })} />
+          <Seg label="Dil" options={[['eng', 'İngilizce'], ['deu', 'Almanca']]} value={v.lang} onChange={(x) => setV({ ...v, lang: x })} />
+        </Row>
+        <Mute s={13}>Kişi başı süre</Mute>
+        <Row>{[1, 2, 3, 5].map((m) => <Chip key={m} label={m + ' dk'} on={v.turn === m} onPress={() => setV({ ...v, turn: m })} />)}</Row>
+        <Field label="Konu (isteğe bağlı)" value={v.topic} onChangeText={(x) => setV({ ...v, topic: x })} placeholder="ör. Hafta sonu planları" />
+        <Field label="Görüşme bağlantısı (isteğe bağlı)" value={v.link} onChangeText={(x) => setV({ ...v, link: x })} placeholder="https://meet.google.com/…" autoCapitalize="none" keyboardType="url" />
+        <Row>
+          <Btn kind="pri" title="Kaydet" onPress={save} />
+          <Btn title="Vazgeç" onPress={() => setEdit(false)} />
+          {P ? <Btn kind="danger" title="Oturumu kaldır" onPress={() => confirm('Haftalık konuşma oturumu kaldırılsın mı?', () => { G.talk.setPlan(code, null); setEdit(false); }, 'Kaldır')} /> : null}
+        </Row>
+      </Card>
+    );
+  }
+
+  // Oturum sürüyor
+  if (T && Array.isArray(T.order) && T.run) {
+    const q = TALK_QS[T.q] || TALK_QS[0];
+    const who = T.order[T.i];
+    const rem = Math.max(0, T.end - now);
+    const pct = Math.min(100, Math.max(0, (1 - rem / (T.dur || 1)) * 100));
+    const mine = who === G.uid;
+    return (
+      <Card bg={t.acc} border={t.acc}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: t.accI, fontWeight: '800', fontSize: 16 }}>{'Konuşma oturumu · ' + (LANG_NAME[T.lang] || '')}</Text>
+          <Text style={{ color: t.accI, opacity: 0.85 }}>{(T.i + 1) + ' / ' + T.order.length}</Text>
+        </Row>
+        <Text style={{ color: t.accI, fontSize: 22, fontWeight: '800' }}>{mine ? 'Sıra sende!' : 'Konuşan: ' + (names[who] || 'Üye')}</Text>
+        <Text style={{ color: t.accI, fontSize: 56, fontWeight: '800', letterSpacing: -2, fontVariant: ['tabular-nums'] }}>{mmss(rem)}</Text>
+        <View style={{ height: 8, borderRadius: 8, backgroundColor: alpha(t.accI, 0.22), overflow: 'hidden' }}>
+          <View style={{ width: pct + '%', height: '100%', backgroundColor: t.accI }} />
+        </View>
+        <View style={{ gap: 4, padding: 12, borderRadius: t.rm, backgroundColor: alpha(t.accI, 0.12) }}>
+          <Text style={{ color: t.accI, fontSize: 17, fontWeight: '800' }}>{T.lang === 'deu' ? q[2] : q[1]}</Text>
+          <Text style={{ color: t.accI, opacity: 0.8 }}>{q[0]}</Text>
+          {P && P.topic ? <Text style={{ color: t.accI, opacity: 0.8 }}>{'Haftanın konusu: ' + P.topic}</Text> : null}
+        </View>
+        <Row>
+          {T.order.map((id, i) => (
+            <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: i === T.i ? t.accI : alpha(t.accI, 0.15) }}>
+              {i < T.i ? <Ionicons name="checkmark" size={13} color={t.accI} /> : null}
+              <Text style={{ fontSize: 13, fontWeight: '700', color: i === T.i ? t.acc : t.accI }}>{names[id] || 'Üye'}</Text>
+            </View>
+          ))}
+        </Row>
+        <Row>
+          <Btn title={T.i + 1 < T.order.length ? 'Sıradaki' : 'Bitir'} onPress={() => G.talk.next(code)} color={t.accI} style={{ borderColor: t.accI }} />
+          {P && P.link ? <Btn kind="inv" icon="videocam-outline" title="Görüşmeye git" onPress={() => Linking.openURL(P.link)} /> : null}
+          <Btn kind="inv" title="Durdur" onPress={() => confirm('Konuşma oturumu herkes için durdurulsun mu?', () => G.talk.stop(code), 'Durdur')} />
+        </Row>
+      </Card>
+    );
+  }
+
+  const at = P ? nextTalkAt(P, now) : null;
+  const live = at && now >= at && now < at + TALK_WINDOW;
+  const fin = T && T.fin && now - T.fin < 6 * 3600000;
+  return (
+    <Card>
+      <SectionHead icon="mic-outline" title="Haftalık konuşma oturumu"
+        sub={P ? 'Her ' + GUN[(P.day + 1) % 7].toLocaleLowerCase('tr') + ' ' + P.time + ' · ' + (LANG_NAME[P.lang] || '') + ' · kişi başı ' + (P.turn || 2) + ' dk' + (P.topic ? ' · ' + P.topic : '')
+          : 'Grupla haftada bir buluşup sırayla konuşun: herkese ' + 2 + ' dakika, günün sorusu ekranda. Konuşma pratiği partnerle çok daha kolay.'}
+        right={<Btn sm icon={P ? 'create-outline' : 'add'} title={P ? 'Düzenle' : 'Planla'} onPress={startEdit} />} />
+      {fin ? (
+        <Row wrap={false}>
+          <Ionicons name="checkmark-circle" size={20} color={t.grn} />
+          <T w="700" style={{ flex: 1 }}>{'Oturum bitti · ' + T.order.length + ' kişi konuştu'}</T>
+          <Btn sm title="Kapat" onPress={() => G.talk.stop(code)} />
+        </Row>
+      ) : null}
+      {P ? (
+        <Row>
+          <Btn kind={live ? 'pri' : undefined} icon="play" title={live ? 'Oturumu başlat' : 'Şimdi başlat'} onPress={() => G.talk.start(code)} />
+          {P.link ? <Btn icon="videocam-outline" title="Görüşme bağlantısı" onPress={() => Linking.openURL(P.link)} /> : null}
+          <Mute s={13}>{live ? 'Oturum saati geldi!' : 'Sonraki: ' + fmtD(ymdOfMs(at)) + ' ' + P.time}</Mute>
+        </Row>
+      ) : null}
+    </Card>
+  );
+}
+const ymdOfMs = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
 function GroupDetail({ code, onBack }) {
   const t = useTheme();
   const G = useGroups();
@@ -423,6 +536,8 @@ function GroupDetail({ code, onBack }) {
 
       {g.pomo ? <GroupTimer code={code} g={g} /> : null}
 
+      <GroupTalk code={code} g={g} />
+
       {!teacherType || ekip || isOwner ? <StudyBoard g={g} members={D.members} uid={me} /> : null}
 
       {!teacherType ? (
@@ -432,6 +547,19 @@ function GroupDetail({ code, onBack }) {
             <Chip label="Bu hafta" on={period === 'week'} onPress={() => setPeriod('week')} />
           </Row>
           <Ranking g={g} members={D.members} uid={me} period={period} />
+          {isOwner ? (
+            <Card>
+              <Mute s={13}>Yarışılan bölümler (yalnızca grubu kuran değiştirir). “Dil” bölümünde bugün tekrar edilen kart sayısı, haftalık görünümde dil serisi (art arda çalışılan gün) yarışır.</Mute>
+              <Row>{MODULES.map((m) => {
+                const on = (g.modules || []).includes(m[0]);
+                return <Chip key={m[0]} label={m[1]} on={on} onPress={() => {
+                  const next = on ? (g.modules || []).filter((x) => x !== m[0]) : [...(g.modules || []), m[0]];
+                  if (!next.length) return toast('En az bir bölüm kalmalı');
+                  G.setModules(code, next);
+                }} />;
+              })}</Row>
+            </Card>
+          ) : null}
         </>
       ) : (
         <>

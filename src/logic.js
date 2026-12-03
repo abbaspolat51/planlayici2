@@ -90,9 +90,11 @@ export const DEF = {
   books: () => ({ items: [] }),
   week: () => ({ items: [], from: 7, to: 23 }),
   goals: () => ({ items: [] }),
-  // İngilizce: on = günlük görev (rutin zinciri) açık mı, cur = sıradaki ders, cards = { kelime: [kutu, tekrar günü] }
-  eng: () => ({ on: false, picked: false, cur: 0, done: {}, day: '', cards: {}, time: '', chain: [] }),
-  deu: () => ({ on: false, picked: false, cur: 0, done: {}, day: '', cards: {}, time: '', chain: [] }),
+  // Dil bölümü: on = günlük görev (rutin zinciri) açık mı, cur = sıradaki ders,
+  // cards = { kartKimliği: [S, D, tekrar günü, son tekrar, tekrar sayısı, unutma] } (FSRS, src/lang/fsrs.js)
+  // kart kimliği: "kelime" (kelime → anlam), "kelime|r" (anlam → kelime), "c:…" (kendi eklediğin kart)
+  eng: () => langDef(),
+  deu: () => langDef(),
   prefs: () => ({
     theme: 'nisan', palette: 'tema', mode: 'system', name: '',
     home: { ...HOME_DEF }, hidden: [],
@@ -100,6 +102,35 @@ export const DEF = {
     groups: [],
   }),
 };
+function langDef() {
+  return {
+    on: false, picked: false, cur: 0, done: {}, day: '', cards: {}, time: '', chain: [],
+    custom: {}, // c:… → { f: ön yüz, b: arka yüz, x: örnek cümle, src: 'metin' | 'cambly' | 'kalip' }
+    ctx: {}, // kelime → metinden "Desteye ekle" ile gelen cümle
+    stats: {}, // gün → [tekrar sayısı, doğru sayısı, yeni ders]
+    talk: [], // konuşma kayıtları: { id, d, q, sec, uri, dev, chk: [], note, kind }
+    exit: {}, // seviye sonu görevi: lv → { d, mail, talk, chk }
+    month: {}, // aylık değerlendirme: 'YYYY-AA' → { d, ok, bad, next }
+    place: null, // seviye testi sonucu: { d, lv, score }
+    opt: { rev: true, colors: false },
+    rdone: {}, // okunan tekrar metinleri: id → gün
+    lists: {}, // içe aktarılan resmî listeler: id → { name, kind, d, n }
+    lw: {}, // kelime listesi: kelime → [seviye, anlam?, liste]
+    lp: [], // kalıp listesi: [ifade, seviye, anlam, liste]
+    tsess: [], // grupta yapılan konuşma oturumları: { d, code, name, q }
+    // 6 aylık program: başlangıç günü, günlük dakikalar { gün: { r, l, s } }, biten gramer konuları, çalışan sayaç, yazılar, konuşma saatleri
+    prog: { start: null, log: {}, gram: {}, run: null, writes: [], speak: [] },
+  };
+}
+const OLD_IVL = [0, 1, 2, 4, 8, 16, 32];
+function langCard(c) {
+  if (!Array.isArray(c)) return null;
+  if (c.length >= 6) return c;
+  // 2.6 öncesi kutu sistemi [kutu, tekrar günü] → FSRS
+  const box = Math.max(0, Math.min(6, +c[0] || 0)), due = isDate(c[1]) ? c[1] : today();
+  return box ? [OLD_IVL[box], 5, due, addDays(due, -OLD_IVL[box]), box, 0] : [0, 0, due, '', 0, 0];
+}
+
 // Ana ekrandaki bölümler (Profil > Ana ekran'dan açılıp kapatılır)
 export const HOME_SECTIONS = [
   ['ilham', 'Günün ayeti ve hadisi'], ['today', 'Bugün yapılacaklar'], ['gtasks', 'Grup görevleri'], ['goals', 'Hedeflerim (piller)'], ['eng', 'Günün İngilizce dersi'], ['deu', 'Günün Almanca dersi'],
@@ -136,9 +167,30 @@ export function norm(k, v) {
   }
   if (k === 'eng' || k === 'deu') {
     o.cur = Math.max(0, Math.round(+o.cur || 0));
-    for (const a of ['done', 'cards']) o[a] = o[a] && typeof o[a] === 'object' && !Array.isArray(o[a]) ? o[a] : {};
-    o.chain = Array.isArray(o.chain) ? o.chain : [];
+    for (const a of ['done', 'cards', 'custom', 'ctx', 'stats', 'exit', 'month', 'rdone', 'lists', 'lw']) o[a] = o[a] && typeof o[a] === 'object' && !Array.isArray(o[a]) ? o[a] : {};
+    for (const a of ['chain', 'talk', 'lp', 'tsess']) o[a] = Array.isArray(o[a]) ? o[a] : [];
+    o.lp = o.lp.slice(0, 3000);
+    o.tsess = o.tsess.slice(-200);
+    {
+      const P = o.prog && typeof o.prog === 'object' && !Array.isArray(o.prog) ? o.prog : {};
+      const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+      const log = obj(P.log), lk = Object.keys(log).sort();
+      for (const d of lk.slice(0, Math.max(0, lk.length - 400))) delete log[d];
+      o.prog = {
+        start: isDate(P.start) ? P.start : null,
+        log,
+        gram: obj(P.gram),
+        run: P.run && ['r', 'l'].includes(P.run.k) && +P.run.t0 > 0 ? { k: P.run.k, t0: +P.run.t0 } : null,
+        writes: (Array.isArray(P.writes) ? P.writes : []).filter((w) => w && isDate(w.d)).slice(-60),
+        speak: (Array.isArray(P.speak) ? P.speak : []).filter((w) => w && isDate(w.d)).slice(-300),
+      };
+    }
     o.on = !!o.on;
+    o.opt = { rev: true, colors: false, ...(o.opt && typeof o.opt === 'object' ? o.opt : {}) };
+    for (const w of Object.keys(o.cards)) { const c = langCard(o.cards[w]); if (c) o.cards[w] = c; else delete o.cards[w]; }
+    const sk = Object.keys(o.stats).sort();
+    while (sk.length > 400) delete o.stats[sk.shift()];
+    o.talk = o.talk.filter((x) => x && x.id).slice(-300);
   }
   if (k === 'week') {
     o.items = (o.items || []).filter((w) => w && Array.isArray(w.days));
@@ -324,7 +376,40 @@ export const MODULES = [
   ['kitap', 'Kitap okuma', 'pagesToday', 'pagesWeek', 'sayfa'],
   ['rutin', 'Rutinler', 'routinesToday', 'streak', 'rutin'],
   ['gorev', 'Görevler', 'tasksToday', 'tasksWeek', 'görev'],
+  // Dil: bugün tekrar edilen kart · haftalık görünümde dil serisi (art arda çalışılan gün)
+  ['dil', 'Dil (kelime serisi)', 'langToday', 'langStreak', 'kart'],
 ];
+// Grubun haftalık konuşma oturumu: plan { day (0 = Pazartesi), time 'SS:DD' } → sıradaki oturumun başlangıcı (ms)
+export const TALK_WINDOW = 60 * 60000; // başladıktan sonra 1 saat "şimdi" sayılır
+export function nextTalkAt(plan, now = Date.now()) {
+  if (!plan || !/^\d{1,2}:\d{2}$/.test(plan.time || '')) return null;
+  const [h, m] = plan.time.split(':').map(Number);
+  const d = new Date(now);
+  d.setHours(h, m, 0, 0);
+  d.setDate(d.getDate() + ((((+plan.day || 0) + 1) % 7) - d.getDay() + 7) % 7);
+  if (d.getTime() + TALK_WINDOW < now) d.setDate(d.getDate() + 7);
+  return d.getTime();
+}
+// İngilizce + Almanca: bugünkü kart tekrarı, bu haftaki tekrar, dil serisi (gün)
+function langStats(st) {
+  const td = today(), ws = weekStart(td);
+  const act = (d) => ['eng', 'deu'].some((k) => {
+    const E = st[k] || {}, s = (E.stats || {})[d] || [];
+    const P = E.prog || {}, L = (P.log || {})[d] || {};
+    return (s[0] || 0) + (s[2] || 0) + (s[3] || 0) > 0 || (E.talk || []).some((x) => x.d === d) || (E.tsess || []).some((x) => x.d === d)
+      || (+L.r || 0) + (+L.l || 0) + (+L.s || 0) > 0 || (P.writes || []).some((x) => x.d === d) || Object.values(P.gram || {}).includes(d);
+  });
+  let langToday = 0, langWeek = 0;
+  for (const k of ['eng', 'deu']) {
+    for (const [d, s] of Object.entries((st[k] || {}).stats || {})) {
+      if (d === td) langToday += +s[0] || 0;
+      if (d >= ws) langWeek += +s[0] || 0;
+    }
+  }
+  let d = act(td) ? td : addDays(td, -1), langStreak = 0;
+  while (act(d) && langStreak < 3650) { langStreak++; d = addDays(d, -1); }
+  return { langToday, langWeek, langStreak };
+}
 export function myStats(st) {
   const td = today(), ws = weekStart(td), L = st.study.log || {};
   let studyWeek = 0;
@@ -346,13 +431,15 @@ export function myStats(st) {
   const study7 = Array.from({ length: 7 }, (_, i) => (L[addDays(ws, i)] || {}).m || 0);
   const T = st.study.timer;
   const live = T && T.run && T.end ? { ph: T.phase, end: T.end, subj: T.subj || '' } : null;
-  return { day: td, week: ws, studyToday: (L[td] || {}).m || 0, studyWeek, study7, live, pagesToday, pagesWeek, streak: streakBest, routinesToday, tasksToday, tasksWeek };
+  return { day: td, week: ws, studyToday: (L[td] || {}).m || 0, studyWeek, study7, live, pagesToday, pagesWeek, streak: streakBest, routinesToday, tasksToday, tasksWeek, ...langStats(st) };
 }
 // Başka günden kalan "bugün" değerlerini sıfırla
 export function freshStats(m) {
   const td = today(), ws = weekStart(td), s = { ...(m || {}) };
-  if (s.day !== td) { s.studyToday = 0; s.pagesToday = 0; s.routinesToday = 0; s.tasksToday = 0; }
-  if (s.week !== ws) { s.studyWeek = 0; s.pagesWeek = 0; s.tasksWeek = 0; s.study7 = []; }
+  if (s.day !== td) { s.studyToday = 0; s.pagesToday = 0; s.routinesToday = 0; s.tasksToday = 0; s.langToday = 0; }
+  // Dil serisi dün de çalışılmadıysa kırılmıştır
+  if (s.day !== td && s.day !== addDays(td, -1)) s.langStreak = 0;
+  if (s.week !== ws) { s.studyWeek = 0; s.pagesWeek = 0; s.tasksWeek = 0; s.study7 = []; s.langWeek = 0; }
   if (s.live && s.live.end < Date.now()) s.live = null;
   if (!Array.isArray(s.study7)) s.study7 = [];
   return s;

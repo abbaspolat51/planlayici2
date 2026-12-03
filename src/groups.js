@@ -7,7 +7,7 @@ import {
 import { db } from './firebase';
 import { useStore } from './store';
 import { useUI } from './ui';
-import { myStats, groupCode, rid, today, fmtD, ymd } from './logic';
+import { myStats, groupCode, rid, today, fmtD, ymd, nextTalkAt, TALK_WINDOW } from './logic';
 
 const ymdOf = (ms) => ymd(new Date(ms));
 // Firebase hatasını anlaşılır yaz (kod da görünsün)
@@ -18,6 +18,7 @@ const fbErr = (e, what) => {
   return what + ' (' + c + ').';
 };
 import { getPushToken, sendPush, notifyNow, ring, scheduleOne, cancelOne } from './notifications';
+import { TALK_QS } from './lang/talk';
 
 const Ctx = createContext(null);
 export const useGroups = () => useContext(Ctx);
@@ -38,6 +39,12 @@ export function targetsOf(a, g) {
 }
 // Ekipte herkes görev verebilir; öğretmen–öğrencide yalnızca öğretmen
 export const canAssign = (g, uid) => !!g && (g.type === 'ekip' || (g.type === 'ogretmen' && g.owner === uid));
+
+// ---- haftalık konuşma oturumu ----
+// g.talk = { day (0 = Pazartesi), time 'SS:DD', lang 'eng'|'deu', topic, link, turn (dakika) }
+// g.tturn = { order: [uid], i, end, dur, q, lang, d, by, run, fin }
+export { nextTalkAt, TALK_WINDOW };
+const shuffle = (a) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 
 export function GroupsProvider({ children }) {
   const { st, update, user, configured } = useStore();
@@ -197,12 +204,14 @@ export function GroupsProvider({ children }) {
       await updateDoc(doc(db, 'groups', code), { members: arrayRemove(uid), ['names.' + uid]: deleteField(), ['roles.' + uid]: deleteField() });
     } catch (e) { /* grup silinmiş olabilir */ }
     cancelOne('gpomo' + code);
+    cancelOne('gtalk' + code);
     dropCode(code);
   }, [uid]);
 
   const remove = useCallback(async (code) => {
     try { await deleteDoc(doc(db, 'groups', code)); } catch (e) { /* yok say */ }
     cancelOne('gpomo' + code);
+    cancelOne('gtalk' + code);
     dropCode(code);
   }, []);
 
@@ -267,6 +276,72 @@ export function GroupsProvider({ children }) {
     setDur: (code, work, brk) => updateDoc(doc(db, 'groups', code), { work, brk }).catch(() => {}),
   };
   const setJoin = (code, v) => setJoined((p) => ({ ...p, [code]: v }));
+  const setModules = (code, modules) => updateDoc(doc(db, 'groups', code), { modules }).catch(() => toast('Kaydedilemedi'));
+
+  // ---- haftalık konuşma oturumu: sırayla herkes 2 dakika konuşur ----
+  const setTurn = (code, tturn) => updateDoc(doc(db, 'groups', code), { tturn }).catch(() => toast('Oturum güncellenemedi'));
+  const talk = {
+    setPlan: (code, plan) => updateDoc(doc(db, 'groups', code), { talk: plan }).catch(() => toast('Kaydedilemedi')),
+    start: (code) => {
+      const D = ref.current.data[code]; if (!D || !D.g) return;
+      const g = D.g, P = g.talk || {}, dur = Math.max(1, +P.turn || 2) * 60000;
+      const order = shuffle((g.members || []).filter((id) => (g.names || {})[id]));
+      if (!order.length) return;
+      setTurn(code, { order, i: 0, end: Date.now() + dur, dur, q: Math.floor(Math.random() * TALK_QS.length), lang: P.lang || 'eng', d: today(), by: uid, run: true, fin: 0 });
+      sendPush(tokensOf(code, () => true), g.name + ': konuşma oturumu başladı', 'İlk sıra: ' + ((g.names || {})[order[0]] || '') + ' · ' + Math.round(dur / 60000) + ' dakika', { kind: 'gtalk', code });
+    },
+    next: (code) => { const D = ref.current.data[code]; if (D && D.g && D.g.tturn) nextTurn(code, D.g.tturn); },
+    stop: (code) => setTurn(code, null),
+  };
+  function nextTurn(code, T) {
+    const i = T.i + 1;
+    if (i >= T.order.length) setTurn(code, { ...T, i, run: false, end: 0, fin: Date.now(), by: uid });
+    else setTurn(code, { ...T, i, end: Date.now() + T.dur, by: uid, run: true });
+  }
+
+  // Sıra bana gelince zil; süre dolunca sıradakine geç; oturum bitince dil kaydıma yaz
+  const turnRung = useRef({}), turnMoved = useRef({});
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const { data: DD, uid: me } = ref.current;
+      for (const code of Object.keys(DD)) {
+        const g = DD[code] && DD[code].g, T = g && g.tturn;
+        if (!T || !Array.isArray(T.order)) continue;
+        if (T.run && T.order[T.i] === me && turnRung.current[code] !== T.end) {
+          turnRung.current[code] = T.end;
+          ring();
+          toast(g.name + ': sıra sende, ' + Math.round(T.dur / 60000) + ' dakika konuş!');
+        }
+        if (T.run && T.end && Date.now() >= T.end && turnMoved.current[code] !== T.end
+          && (T.order[T.i] === me || T.by === me || Date.now() - T.end > 5000)) {
+          turnMoved.current[code] = T.end;
+          nextTurn(code, T);
+        }
+        if (T.fin && T.order.includes(me)) {
+          const key = T.lang === 'deu' ? 'deu' : 'eng';
+          const E = ref.current.st[key] || {};
+          if (!(E.tsess || []).some((x) => x.f === T.fin && x.code === code)) {
+            update(key, (d) => {
+              d.tsess = d.tsess || [];
+              if (!d.tsess.some((x) => x.f === T.fin && x.code === code)) d.tsess.push({ d: T.d || today(), f: T.fin, code, name: g.name, q: T.q, n: T.order.length });
+            });
+          }
+        }
+      }
+    }, 1000);
+    return () => clearInterval(iv);
+  }, []);
+
+  // Haftalık oturum hatırlatması: 10 dakika önce
+  const talkKey = JSON.stringify(codes.map((c) => [c, data[c] && data[c].g && data[c].g.talk]));
+  useEffect(() => {
+    for (const code of codes) {
+      const g = data[code] && data[code].g, P = g && g.talk;
+      const at = P ? nextTalkAt(P) : null;
+      if (at) scheduleOne('gtalk' + code, at - 10 * 60000, g.name + ': konuşma oturumu 10 dakika sonra', (P.lang === 'deu' ? 'Almanca' : 'İngilizce') + (P.topic ? ' · ' + P.topic : '') + ' · saat ' + P.time);
+      else cancelOne('gtalk' + code);
+    }
+  }, [talkKey]);
 
   function advance(code, g, counted) {
     const T = g.timer, next = T.phase === 'w' ? 'b' : 'w';
@@ -328,6 +403,6 @@ export function GroupsProvider({ children }) {
     }
     return out.sort((x, y) => (x.a.end || '9999').localeCompare(y.a.end || '9999') || (x.a.p || 2) - (y.a.p || 2));
   }, [codesKey, data, uid]);
-  const value = { list, groupTasks, uid, name, token, create, join, leave, remove, kick, assign, delAssign, markAssign, setMine, pomo, joined, setJoin };
+  const value = { list, groupTasks, uid, name, token, create, join, leave, remove, kick, assign, delAssign, markAssign, setMine, pomo, joined, setJoin, talk, setModules };
   return React.createElement(Ctx.Provider, { value }, children);
 }
