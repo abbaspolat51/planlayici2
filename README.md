@@ -76,6 +76,16 @@ sayfasına `Planlayici-Kurulum.exe` olarak koyar. Bir kez kurman yeter: içerik 
 GitHub'a yüklediğin her güncelleme masaüstü uygulamasına da kendiliğinden yansır.
 Kısayollar: F5 yenile, F11 tam ekran, Ctrl + / Ctrl - yakınlaştır.
 
+## Sürüm 2.6: Daha kullanışlı arayüz ve pomodoro süresi
+
+- **Pomodoro süresi simgenin altında:** Sayaç çalışırken alt çubuktaki **Çalışma** simgesinin altında kalan süre (ör. `24:13`) ve ince bir ilerleme çizgisi görünür. Molada yeşile döner, duraklatınca ‖ simgesi çıkar. Çalışma alt çubukta yoksa sayaç çalıştığı sürece oraya kendiliğinden gelir. Bilgisayarda sol menüdeki Çalışma satırında, menü ızgarasında ve tarayıcı sekmesinin / pencerenin başlığında da süre yazar.
+- **Bildirim çubuğunda sayaç (telefon):** Pomodoro çalışırken bildirim çubuğunda kalıcı, sessiz bir bildirim durur: "Çalışma · Bitiş 14:25 · 18 dk kaldı". Duraklatınca ya da sıfırlayınca kalkar. Ayarı telefonda "Çalışan pomodoro" bildirim kanalından değiştirilebilir.
+- **Hızlı ekle (+) düğmesi:** Her ekranın sağ üstünde. Tek dokunuşla görev, günlük iş, rutin, haftalık program etkinliği ekler; pomodoroyu başlatır / duraklatır; yemek ve para takibine götürür.
+- **Menüde arama:** "Tüm bölümler" penceresinde arama kutusu var; "pomodoro", "kalori", "bütçe" gibi sözcüklerle de bölüm bulunur.
+- **Geri düğmesi:** Menüden açılan sayfalarda başlığın solunda Bugün'e dönen geri oku var.
+
+Bu sürümde yeni APK'yı bir kez kurman gerekir (yeni bildirim kanalı için).
+
 ## Sürüm 2.5: Almanca, seviye seçme, yeni ayarlar
 
 - **Almanca dersleri:** İngilizcedeki yapının aynısı: A1'den C2'ye 6 seviye, her seviyede 40 metin (yaklaşık 2.700 kelime). Hikâye aynı ama Almanya'ya uyarlandı: Deniz dil kursu için Berlin'e, yüksek lisans için Aachen'a gidiyor.

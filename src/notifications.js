@@ -41,6 +41,8 @@ export async function setupNotifications() {
         const kind = n && n.request && n.request.content && n.request.content.data && n.request.content.data.kind;
         // Uygulama açıkken pomodoro zilini uygulama kendisi çalar
         const quiet = kind === 'pomodoro';
+        // Çalışan sayaç bildirimi yalnızca bildirim listesinde dursun, ekrana düşmesin
+        if (kind === 'pomodoro-live') return { shouldShowAlert: false, shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
         return { shouldShowAlert: true, shouldShowBanner: true, shouldShowList: true, shouldPlaySound: !quiet, shouldSetBadge: false };
       },
     });
@@ -58,6 +60,14 @@ export async function setupNotifications() {
         enableVibrate: true,
         vibrationPattern: [0, 600, 300, 600, 300, 900],
         lightColor: '#2950E0',
+      });
+      await Notifications.setNotificationChannelAsync(LIVE_CHANNEL, {
+        name: 'Çalışan pomodoro',
+        description: 'Pomodoro çalışırken bildirim çubuğunda kalan süre',
+        importance: Notifications.AndroidImportance.LOW,
+        sound: null,
+        enableVibrate: false,
+        showBadge: false,
       });
     }
     // Önceki sürümün adsız kurduğu hatırlatmaları bir kez temizle (çift bildirim olmasın)
@@ -135,6 +145,40 @@ export async function scheduleOne(id, at, title, text) {
 export async function cancelOne(id) {
   if (!nativeNotifications) return;
   try { await Notifications.cancelScheduledNotificationAsync(id); } catch (e) { /* yok say */ }
+}
+
+// ---------- çalışan pomodoro bildirimi ----------
+// Sayaç çalışırken bildirim çubuğunda (uygulama simgesinin yanında) kalıcı küçük bir bildirim:
+// "Çalışma · Bitiş 14:25". Duraklatınca ya da sıfırlayınca kalkar.
+const LIVE_CHANNEL = 'pomodoro-sayac';
+const LIVE_ID = 'pomo-live';
+let liveKey = '';
+const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+export async function pomoLive(timer, subj) {
+  if (!nativeNotifications) return;
+  const key = timer && timer.run ? [timer.phase, timer.end, subj || ''].join('|') : '';
+  if (key === liveKey) return;
+  liveKey = key;
+  try {
+    await Notifications.dismissNotificationAsync(LIVE_ID);
+    if (!key || timer.end <= Date.now()) return;
+    const brk = timer.phase === 'b';
+    await Notifications.scheduleNotificationAsync({
+      identifier: LIVE_ID,
+      content: {
+        title: (brk ? '☕ Mola' : '⏱ Çalışma') + (subj && !brk ? ' · ' + subj : ''),
+        body: 'Bitiş ' + hhmm(timer.end) + ' · ' +Math.max(1, Math.round((timer.end - Date.now()) / 60000)) + ' dk kaldı',
+        sound: false,
+        sticky: true,
+        autoDismiss: false,
+        priority: 'low',
+        data: { kind: 'pomodoro-live' },
+      },
+      trigger: Platform.OS === 'android' ? { channelId: LIVE_CHANNEL } : null,
+    });
+  } catch (e) {
+    liveKey = '';
+  }
 }
 
 export async function notifyNow(title, body) {
