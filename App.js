@@ -62,6 +62,17 @@ const KEYWORDS = {
 };
 // Telefonda alt çubukta duran bölümler (gizlenmişse sıradaki gelir)
 const TAB_ORDER = ['', 'gorevler', 'hedef', 'calisma', 'rutin', 'takvim', 'grup'];
+// Menü ve yan menüde bölümler anlamlı gruplar halinde dursun (14 bölüm tek listede taranmıyor)
+const GROUPS = [
+  ['Günüm', ['', 'gorevler', 'rutin', 'takvim', 'calisma']],
+  ['Öğrenme ve hedefler', ['hedef', 'ingilizce', 'almanca', 'kitap', 'ambar']],
+  ['Takip', ['yemek', 'para']],
+  ['Birlikte', ['grup']],
+  ['Hesap', ['profil']],
+];
+const groupKeys = (navKeys) => GROUPS.map(([g, ks]) => [g, ks.filter((k) => navKeys.includes(k))]).filter(([, ks]) => ks.length);
+const IS_WEB = Platform.OS === 'web';
+const MAC = IS_WEB && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 const STATUS = { local: 'Bu cihazda', wait: 'Bağlanıyor', on: 'Eşitlendi', slow: 'Bağlantı yavaş', err: 'Eşitleme hatası' };
 const low = (s) => String(s || '').toLocaleLowerCase('tr');
 
@@ -132,6 +143,8 @@ function Shell() {
   const { st, user, status, setThemeMode } = useStore();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
+  // Tablet ve dar bilgisayar penceresi: alt çubuk yerine soldaki dikey çubuk
+  const mid = !wide && width >= 600;
   const [route, setRoute] = useState('');
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
@@ -159,6 +172,33 @@ function Shell() {
     });
     return () => sub.remove();
   }, [route, go, menu, quick]);
+  // Bilgisayarda: Ctrl/⌘ + K bölüm arar, Ctrl/⌘ + Shift + E (Ekle) hızlı ekleme açar
+  useEffect(() => {
+    if (!IS_WEB || typeof document === 'undefined') return undefined;
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = String(e.key || '').toLowerCase();
+      if (k === 'k' && !e.shiftKey) { e.preventDefault(); setQuick(false); setMenu(true); }
+      else if (k === 'e' && e.shiftKey) { e.preventDefault(); setMenu(false); setQuick(true); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  // Tarayıcının kendi çizdiği parçalar (odak halkası, seçim, kaydırma çubuğu) temaya uysun
+  useEffect(() => {
+    if (!IS_WEB || typeof document === 'undefined') return;
+    let el = document.getElementById('planlayici-ui');
+    if (!el) { el = document.createElement('style'); el.id = 'planlayici-ui'; document.head.appendChild(el); }
+    el.textContent = [
+      `:focus{outline:none}`,
+      `:focus-visible{outline:2px solid ${t.accT};outline-offset:2px}`,
+      `::selection{background:${alpha(t.acc, 0.3)};color:${t.ink}}`,
+      `input,textarea{caret-color:${t.accT}}`,
+      `*{scrollbar-width:thin;scrollbar-color:${t.off} transparent}`,
+      `::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}`,
+      `::-webkit-scrollbar-thumb{background:${t.off};border-radius:10px;border:2px solid ${t.bg}}`,
+    ].join('\n');
+  }, [t.accT, t.acc, t.ink, t.off, t.bg]);
   const [title, Screen] = ROUTES[route] || ROUTES[''];
   const dotColor = status === 'on' ? t.grn : status === 'err' ? t.red : status === 'slow' ? t.yel : t.mute;
   const hidden = st.prefs.hidden || [];
@@ -171,13 +211,13 @@ function Shell() {
   const icon = (k, on) => (on ? ROUTES[k][2].replace('-outline', '') : ROUTES[k][2]);
   const roundBtn = (name, color, label, onPress, filled) => (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4}
-      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
         backgroundColor: filled ? t.acc : pressed ? t.card2 : t.card, opacity: pressed && filled ? 0.85 : 1, ...(shadow(t) || {}) })}>
       <Ionicons name={name} size={filled ? 24 : 19} color={color} />
     </Pressable>
   );
   const modeBtn = roundBtn(t.dark ? 'sunny' : 'moon', t.dark ? t.gold : t.accT, t.dark ? 'Açık moda geç' : 'Koyu moda geç', () => setThemeMode(t.dark ? 'light' : 'dark'));
-  const addBtn = roundBtn('add', t.accI, 'Hızlı ekle', () => setQuick(true), true);
+  const addBtn = roundBtn('add', t.accI, IS_WEB ? 'Hızlı ekle (' + (MAC ? '⌘' : 'Ctrl') + ' + Shift + E)' : 'Hızlı ekle', () => setQuick(true), true);
   // Menüden açılan (alt çubukta olmayan) sayfalarda telefonda geri düğmesi
   const showBack = !wide && route && !tabs.includes(route);
   return (
@@ -196,8 +236,26 @@ function Shell() {
                   </View>
                   <Text style={{ fontSize: 19, fontWeight: '800', color: t.ink }}>Planlayıcı</Text>
                 </View>
-                {navKeys.map((k) => <SideItem key={k} k={k} on={k === route} label={ROUTES[k][0]} ic={icon(k, k === route)} onPress={() => go(k)} />)}
+                <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Bölüm ara"
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 10, marginBottom: 6, borderRadius: t.rs, borderWidth: 1, borderColor: t.line, backgroundColor: pressed ? t.card2 : t.bg })}>
+                  <Ionicons name="search" size={16} color={t.mute} />
+                  <Text style={{ flex: 1, fontSize: 14, color: t.mute }}>Bölüm ara</Text>
+                  {IS_WEB ? <Text style={{ fontSize: 12, fontWeight: '700', color: t.mute }}>{(MAC ? '⌘' : 'Ctrl') + ' K'}</Text> : null}
+                </Pressable>
+                {groupKeys(navKeys).map(([g, ks]) => (
+                  <View key={g} style={{ gap: 2, paddingTop: 10 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: t.mute, paddingHorizontal: 10, paddingBottom: 4 }}>{g}</Text>
+                    {ks.map((k) => <SideItem key={k} k={k} on={k === route} label={ROUTES[k][0]} ic={icon(k, k === route)} onPress={() => go(k)} />)}
+                  </View>
+                ))}
               </ScrollView>
+            ) : mid ? (
+              <View style={{ width: 88, paddingVertical: 10, gap: 4, alignItems: 'stretch', backgroundColor: t.card, borderRightWidth: 1, borderColor: t.line }}>
+                {tabs.map((k) => (k === 'calisma'
+                  ? <StudyTab key={k} rail on={k === route} ic={icon(k, k === route)} onPress={() => go(k)} />
+                  : <TabItem key={k} rail label={ROUTES[k][0]} ic={icon(k, k === route)} on={k === route} onPress={() => go(k)} />))}
+                <TabItem rail label="Menü" ic={tabs.includes(route) ? 'grid-outline' : 'grid'} on={!tabs.includes(route)} onPress={() => setMenu(true)} />
+              </View>
             ) : null}
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6 }}>
@@ -205,7 +263,7 @@ function Shell() {
                   <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     {showBack ? (
                       <Pressable onPress={() => go('')} accessibilityRole="button" accessibilityLabel="Geri, Bugün ekranına dön" hitSlop={6}
-                        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.card2 : 'transparent', marginLeft: -6 })}>
+                        style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.card2 : 'transparent', marginLeft: -10, marginRight: -4 })}>
                         <Ionicons name="chevron-back" size={24} color={t.ink} />
                       </Pressable>
                     ) : null}
@@ -234,12 +292,12 @@ function Shell() {
                 {addBtn}
               </View>
               <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ padding: 16, paddingTop: 6, paddingBottom: wide ? 60 : 110, width: '100%', maxWidth: 1040, alignSelf: 'center' }}>
+                contentContainerStyle={{ padding: 16, paddingTop: 6, paddingBottom: wide || mid ? 60 : 110, width: '100%', maxWidth: 1040, alignSelf: 'center' }}>
                 <Animated.View style={{ opacity: fade }}>
                   <Screen />
                 </Animated.View>
               </ScrollView>
-              {!wide ? (
+              {!wide && !mid ? (
                 <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 10 }}>
                   <View style={{ flexDirection: 'row', backgroundColor: t.card, borderRadius: 24, paddingHorizontal: 4, borderWidth: t.dark ? 1 : 0, borderColor: t.line,
                     ...Platform.select({ web: { boxShadow: t.dark ? '0 10px 30px rgba(0,0,0,0.5)' : '0 10px 30px rgba(15,50,60,0.16)' }, default: { elevation: 10, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } } }) }}>
@@ -262,11 +320,11 @@ function Shell() {
 }
 
 // ---------- gezinme parçaları ----------
-function TabItem({ onPress, label, ic, on, sub }) {
+function TabItem({ onPress, label, ic, on, sub, rail }) {
   const t = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label}
-      style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56, opacity: pressed ? 0.7 : 1 })}>
+      style={({ pressed }) => ({ flex: rail ? 0 : 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: rail ? 64 : 56, paddingHorizontal: rail ? 4 : 0, opacity: pressed ? 0.7 : 1 })}>
       <View style={{ paddingHorizontal: 16, paddingVertical: 4, borderRadius: 999, backgroundColor: on ? alpha(t.acc, t.dark ? 0.22 : 0.16) : 'transparent' }}>
         <Ionicons name={ic} size={22} color={on ? t.accT : t.mute} />
       </View>
@@ -276,15 +334,15 @@ function TabItem({ onPress, label, ic, on, sub }) {
 }
 
 // Alt çubuktaki Çalışma: pomodoro çalışırken simgenin altında kalan süre ve ince ilerleme çizgisi
-function StudyTab({ on, ic, onPress }) {
+function StudyTab({ on, ic, onPress, rail }) {
   const t = useTheme();
   const v = usePomoView();
-  if (!v) return <TabItem label="Çalışma" ic={ic} on={on} onPress={onPress} />;
+  if (!v) return <TabItem label="Çalışma" ic={ic} on={on} onPress={onPress} rail={rail} />;
   const col = v.ph === 'b' ? t.grn : t.accT;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}
       accessibilityLabel={(v.ph === 'b' ? 'Mola' : 'Çalışma') + ', kalan süre ' + v.txt + (v.run ? '' : ', duraklatıldı')}
-      style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56, opacity: pressed ? 0.7 : 1 })}>
+      style={({ pressed }) => ({ flex: rail ? 0 : 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: rail ? 64 : 56, opacity: pressed ? 0.7 : 1 })}>
       <View style={{ alignItems: 'center', gap: 3, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 3, borderRadius: 14, backgroundColor: alpha(col, on ? (t.dark ? 0.26 : 0.18) : (t.dark ? 0.16 : 0.1)) }}>
         <Ionicons name={v.run ? (v.ph === 'b' ? 'cafe' : 'timer') : 'pause'} size={20} color={col} />
         <View style={{ width: 26, height: 3, borderRadius: 2, backgroundColor: alpha(col, 0.25), overflow: 'hidden' }}>
@@ -335,26 +393,31 @@ function MenuSheet({ visible, onClose, navKeys, route, go, icon, hiddenCount }) 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: t.rs, borderWidth: 1, borderColor: t.line, backgroundColor: t.card2, paddingHorizontal: 12 }}>
         <Ionicons name="search" size={18} color={t.mute} />
         <TextInput value={q} onChangeText={setQ} placeholder="Bölüm ara (ör. pomodoro, kalori)" placeholderTextColor={t.mute}
-          style={{ flex: 1, fontSize: 16, color: t.ink, minHeight: 42 }} returnKeyType="go"
+          style={{ flex: 1, fontSize: 16, color: t.ink, minHeight: 42 }} returnKeyType="go" autoFocus={IS_WEB} accessibilityLabel="Bölüm ara"
           onSubmitEditing={() => { if (keys.length) go(keys[0]); }} />
-        {q ? <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Aramayı temizle"><Ionicons name="close-circle" size={18} color={t.mute} /></Pressable> : null}
+        {q ? <Pressable onPress={() => setQ('')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Aramayı temizle"><Ionicons name="close-circle" size={20} color={t.mute} /></Pressable> : null}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 }}>
-        {keys.map((k) => {
-          const on = k === route, c = modColor(t, k);
-          return (
-            <View key={k} style={{ width: '33.333%', padding: 5 }}>
-              <Pressable onPress={() => go(k)} accessibilityLabel={ROUTES[k][0]} style={({ pressed }) => ({ alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 4, borderRadius: t.rm, borderWidth: on ? 2 : 0, borderColor: c, backgroundColor: pressed ? alpha(c, 0.18) : alpha(c, t.dark ? 0.14 : 0.08) })}>
-                <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name={icon(k, true)} size={22} color="#fff" />
+      {(qq ? [['', keys]] : groupKeys(keys)).map(([g, ks]) => (
+        <View key={g || 'sonuc'} style={{ gap: 4 }}>
+          {g ? <Text style={{ fontSize: 13, fontWeight: '700', color: t.mute, paddingTop: 4 }}>{g}</Text> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 }}>
+            {ks.map((k) => {
+              const on = k === route, c = modColor(t, k);
+              return (
+                <View key={k} style={{ width: '33.333%', padding: 5 }}>
+                  <Pressable onPress={() => go(k)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={ROUTES[k][0]} style={({ pressed }) => ({ alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 4, borderRadius: t.rm, borderWidth: on ? 2 : 0, borderColor: c, backgroundColor: pressed ? alpha(c, 0.18) : alpha(c, t.dark ? 0.14 : 0.08) })}>
+                    <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name={icon(k, true)} size={22} color="#fff" />
+                    </View>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: t.ink, textAlign: 'center' }} numberOfLines={1}>{ROUTES[k][0]}</Text>
+                    {k === 'calisma' ? <SidePomo /> : null}
+                  </Pressable>
                 </View>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: t.ink, textAlign: 'center' }} numberOfLines={1}>{ROUTES[k][0]}</Text>
-                {k === 'calisma' ? <SidePomo /> : null}
-              </Pressable>
-            </View>
-          );
-        })}
-      </View>
+              );
+            })}
+          </View>
+        </View>
+      ))}
       {!keys.length ? <Text style={{ fontSize: 14, color: t.mute }}>{'"' + q + '" ile eşleşen bölüm yok.'}</Text> : null}
       {hiddenCount ? <Text style={{ fontSize: 13, color: t.mute }}>Kapattığın bölümleri Ayarlar → Bölümleri aç / kapat'tan geri açabilirsin.</Text> : null}
     </Sheet>

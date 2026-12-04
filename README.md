@@ -75,6 +75,7 @@ GitHub'da **"Bilgisayar uygulaması (Windows)"** işi kurulum dosyasını derler
 sayfasına `Planlayici-Kurulum.exe` olarak koyar. Bir kez kurman yeter: içerik web sürümünden geldiği için
 GitHub'a yüklediğin her güncelleme masaüstü uygulamasına da kendiliğinden yansır.
 Kısayollar: F5 yenile, F11 tam ekran, Ctrl + / Ctrl - yakınlaştır.
+Uygulamanın içinde (masaüstü ve tarayıcı): **Ctrl + K** bölüm ara, **Ctrl + Shift + E** hızlı ekle.
 
 ## Sürüm 2.9: 6 aylık dil programı
 
